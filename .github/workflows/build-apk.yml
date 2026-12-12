@@ -4,46 +4,58 @@ name: Build MeloX APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Compile MeloX Android
     runs-on: ubuntu-latest
+
     steps:
-      - name: Get source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Install Android SDK
-  uses: android-actions/setup-android@v4
-  with:
-    packages: 'platform-tools'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
 
       - name: Install Android platform
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          sdkmanager --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
 
-      - name: Extract MeloX project
-        run: unzip -q MeloX-installable-source.zip
+      - name: Extract MeloX source
+        run: |
+          unzip -q MeloX-installable-source.zip -d .
+          test -f MeloX/settings.gradle.kts
+          test -f MeloX/app/build.gradle.kts
 
-      - name: Compile APK
-        working-directory: MeloX
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Install Gradle 8.9
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          unzip -q gradle-8.9-bin.zip
+          echo "$PWD/gradle-8.9/bin" >> "$GITHUB_PATH"
 
-      - name: Save APK
+      - name: Build MeloX APK
+        run: |
+          gradle --no-daemon \
+            -p MeloX \
+            :app:assembleDebug
+
+      - name: Upload MeloX APK
         uses: actions/upload-artifact@v4
         with:
           name: MeloX-APK
           path: MeloX/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
